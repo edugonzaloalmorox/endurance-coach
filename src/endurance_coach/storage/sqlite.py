@@ -469,7 +469,7 @@ def inspect_database(path: Path, *, limit: int = 20) -> DatabaseInspection:
 def load_recent_training_activities(
     path: Path, *, limit: int = 50
 ) -> tuple[TrainingActivity, ...]:
-    """Load bounded recent cycling summaries for local coaching.
+    """Load bounded recent training summaries for local coaching.
 
     This read-only boundary deliberately excludes descriptions, raw sensor records,
     source paths, and GPS coordinates. Missing summary measurements remain null, and
@@ -477,7 +477,7 @@ def load_recent_training_activities(
 
     Args:
         path: Local SQLite file path.
-        limit: Maximum number of recent cycling activities, from 1 through 500.
+        limit: Maximum number of recent training activities, from 1 through 500.
 
     Returns:
         Recent activities ordered chronologically for deterministic analysis.
@@ -518,13 +518,7 @@ def load_recent_training_activities(
                        END, candidate.id
                        LIMIT 1
                    )
-                   WHERE LOWER(activity.activity_type) IN (
-                       'cycling', 'ride', 'virtualride', 'virtual_ride',
-                       'mountainbikeride', 'mountain_bike_ride',
-                       'gravelride', 'gravel_ride', 'ebikeride', 'e_bike_ride',
-                       'handcycle', 'bicicleta', 'bicicleta virtual'
-                   )
-                     AND CASE
+                   WHERE CASE
                          WHEN activity.moving_seconds > 0 THEN activity.moving_seconds
                          ELSE activity.elapsed_seconds
                      END > 0
@@ -555,6 +549,7 @@ def _training_activity_from_row(row: tuple[object, ...]) -> TrainingActivity:
     power_available = row[13] != "unavailable"
     return TrainingActivity(
         activity_id=str(row[0]),
+        activity_type=str(row[1]),
         source=source,
         source_activity_id=str(row[12] or row[0]),
         started_at=datetime.fromisoformat(str(row[3]).replace("Z", "+00:00")),

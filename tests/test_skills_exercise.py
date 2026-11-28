@@ -17,17 +17,17 @@ def test_skill_discovery_returns_metadata_only():
         SkillMetadata(
             name="analyze-training",
             description=(
-                "Analyzes recent cycling training from supplied deterministic metrics and "
-                "dated activities. Use when a cyclist asks about training patterns, load, "
+                "Analyzes recent cycling and cross-training from supplied deterministic metrics "
+                "and dated activities. Use when a cyclist asks about training patterns, load, "
                 "consistency, progress, or what the evidence suggests."
             ),
         ),
         SkillMetadata(
             name="plan-workout",
             description=(
-                "Plans one safe cycling workout from recent training activities and current "
-                "fatigue. Use when a cyclist asks what ride to do next or requests a workout "
-                "recommendation."
+                "Plans one safe cycling workout from recent training, including cross-training, "
+                "and current fatigue. Use when a cyclist asks what ride to do next or requests a "
+                "workout recommendation."
             ),
         )
     ]

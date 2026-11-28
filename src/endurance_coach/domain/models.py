@@ -9,6 +9,27 @@ from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_vali
 type JsonValue = str | int | float | bool | None | list[JsonValue] | dict[str, JsonValue]
 type NonEmptyText = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
 
+_CYCLING_ACTIVITY_TYPES = {
+    "cycling",
+    "ride",
+    "virtualride",
+    "virtual_ride",
+    "mountainbikeride",
+    "mountain_bike_ride",
+    "gravelride",
+    "gravel_ride",
+    "ebikeride",
+    "e_bike_ride",
+    "handcycle",
+    "bicicleta",
+    "bicicleta virtual",
+}
+
+
+def is_cycling_activity_type(value: str) -> bool:
+    """Return whether a normalized source activity type represents cycling."""
+    return value.strip().lower() in _CYCLING_ACTIVITY_TYPES
+
 
 class StrictModel(BaseModel):
     """Base contract that rejects misspelled or unexpected fields."""
@@ -39,9 +60,14 @@ class ActivitySource(StrEnum):
 
 
 class TrainingActivity(StrictModel):
-    """A completed cycling activity with explicit units and source provenance."""
+    """A completed training activity with explicit units and source provenance."""
 
     activity_id: str = Field(min_length=1, description="Stable internal activity identifier.")
+    activity_type: str = Field(
+        default="cycling",
+        min_length=1,
+        description="Normalized source activity type, such as ride, run, or hike.",
+    )
     source: ActivitySource = Field(description="System that supplied the activity record.")
     source_activity_id: str = Field(
         min_length=1,

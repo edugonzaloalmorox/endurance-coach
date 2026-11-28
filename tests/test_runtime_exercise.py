@@ -131,17 +131,17 @@ def test_runtime_executes_skill_tool_call_and_validates_final_output(activities)
         {
             "name": "analyze-training",
             "description": (
-                "Analyzes recent cycling training from supplied deterministic metrics and "
-                "dated activities. Use when a cyclist asks about training patterns, load, "
+                "Analyzes recent cycling and cross-training from supplied deterministic metrics "
+                "and dated activities. Use when a cyclist asks about training patterns, load, "
                 "consistency, progress, or what the evidence suggests."
             ),
         },
         {
             "name": "plan-workout",
             "description": (
-                "Plans one safe cycling workout from recent training activities and current "
-                "fatigue. Use when a cyclist asks what ride to do next or requests a workout "
-                "recommendation."
+                "Plans one safe cycling workout from recent training, including cross-training, "
+                "and current fatigue. Use when a cyclist asks what ride to do next or requests a "
+                "workout recommendation."
             ),
         }
     ]
@@ -171,6 +171,51 @@ def test_runtime_executes_skill_tool_call_and_validates_final_output(activities)
     assert tool["name"] == "load_skill"
     assert tool["parameters"]["required"] == ["name"]
     assert tool["parameters"]["additionalProperties"] is False
+
+
+def test_runtime_distinguishes_latest_cross_training_from_latest_ride(activities):
+    latest_run = activities[-1].model_copy(
+        update={
+            "activity_id": "run-010",
+            "activity_type": "run",
+            "source_activity_id": "run-010",
+            "title": "Synthetic cross-training",
+            "ride_kind": None,
+            "average_power_w": 275,
+            "normalized_power_w": 300,
+        }
+    )
+    supplied = [*activities[:-1], latest_run]
+    client = ScriptedOllamaClient(tool_call(), final_response())
+
+    make_runtime(client).run("Recommend my next cycling session", supplied)
+
+    messages = client.requests[0]["messages"]
+    context = json.loads(messages[1]["content"])
+    assert context["training_data_through"] == "2026-11-03"
+    assert context["days_since_last_activity"] == 0
+    assert context["deterministic_training_summary"]["end_date"] == "2026-11-01"
+    assert context["deterministic_training_summary"]["activity_count"] == 9
+    assert context["latest_recorded_activity"] == {
+        "activity_type": "run",
+        "average_heart_rate_bpm": 116,
+        "average_power_w": 275,
+        "date": "2026-11-03",
+        "distance_km": 18.7,
+        "duration_minutes": 45,
+        "elevation_gain_m": 100,
+        "is_cycling": False,
+        "normalized_power_w": 300,
+        "perceived_exertion": 2,
+        "ride_kind": None,
+        "source": "synthetic",
+    }
+    assert context["latest_cycling_activity"]["date"] == "2026-11-01"
+    assert context["latest_cycling_activity"]["activity_type"] == "cycling"
+    assert context["latest_cycling_activity"]["is_cycling"] is True
+    assert context["deterministic_training_summary"]["total_tss"] == 735.5
+    assert all("title" not in item for item in context["recent_activities"])
+    assert "schedule it one day after context_as_of" in messages[0]["content"]
 
 
 def test_runtime_refuses_to_plan_without_activity_data():

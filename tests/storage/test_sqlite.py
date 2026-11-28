@@ -21,7 +21,7 @@ from endurance_coach.storage.sqlite import (
 from tests.fit_fixture import write_fit_fixture
 
 
-def test_load_recent_training_activities_maps_private_storage_without_inference(
+def test_load_recent_training_activities_includes_cross_training_without_inference(
     tmp_path: Path,
 ) -> None:
     database = tmp_path / "coach.sqlite3"
@@ -51,13 +51,23 @@ def test_load_recent_training_activities_maps_private_storage_without_inference(
 
     activities = load_recent_training_activities(database, limit=10)
 
-    assert [activity.activity_id for activity in activities] == ["old-bike", "new-bike"]
+    assert [activity.activity_id for activity in activities] == [
+        "old-bike",
+        "new-bike",
+        "run",
+    ]
+    assert [activity.activity_type for activity in activities] == [
+        "bicicleta",
+        "ride",
+        "carrera",
+    ]
     assert activities[0].source == "fit"
     assert activities[0].ride_kind is None
     assert activities[0].perceived_exertion is None
     assert activities[1].average_power_w is None
     assert activities[1].normalized_power_w is None
     assert activities[1].distance_km is None
+    assert activities[2].started_at.date().isoformat() == "2026-11-04"
 
 
 def test_initialize_creates_exact_initial_tables(tmp_path: Path) -> None:

@@ -10,7 +10,11 @@ from pydantic import ValidationError
 
 from endurance_coach.analysis.metrics import summarize_training
 from endurance_coach.config import OllamaSettings
-from endurance_coach.domain.models import TrainingActivity, WorkoutRecommendation
+from endurance_coach.domain.models import (
+    TrainingActivity,
+    WorkoutRecommendation,
+    is_cycling_activity_type,
+)
 from endurance_coach.llm.context import (
     build_initial_messages,
     validate_activities,
@@ -114,7 +118,12 @@ class AgentRuntime:
         validated_activities = validate_activities(
             activities, self.settings.max_context_activities
         )
-        summary = summarize_training(validated_activities, self.settings.ftp_watts)
+        cycling_activities = [
+            activity
+            for activity in validated_activities
+            if is_cycling_activity_type(activity.activity_type)
+        ]
+        summary = summarize_training(cycling_activities, self.settings.ftp_watts)
         messages = build_initial_messages(
             normalized_request,
             validated_activities,

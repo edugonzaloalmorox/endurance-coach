@@ -1,6 +1,6 @@
 ---
 name: analyze-training
-description: Analyzes recent cycling training from supplied deterministic metrics and dated activities. Use when a cyclist asks about training patterns, load, consistency, progress, or what the evidence suggests.
+description: Analyzes recent cycling and cross-training from supplied deterministic metrics and dated activities. Use when a cyclist asks about training patterns, load, consistency, progress, or what the evidence suggests.
 metadata:
   author: endurance-coach
   version: "0.1.0"
@@ -16,7 +16,10 @@ cautious next-workout recommendation matching the required `WorkoutRecommendatio
 
 1. Identify the athlete's question and select only the evidence needed to answer it. Use the
    supplied `deterministic_training_summary` for aggregates, its `training_load` report for load
-   measures and coverage, and `recent_activities` for dated session facts.
+   measures and coverage, and `recent_activities` for dated session facts. Use `activity_type` to
+   name the discipline and `is_cycling` as the authoritative cycling classification. Use
+   `latest_recorded_activity` for overall recency and `latest_cycling_activity` for ride recency;
+   never combine their dates or disciplines.
 2. If the runtime advertises deterministic metric tools, call only the minimum relevant tools and
    use their returned values. Never calculate totals, trends, training stress, intensity, or other
    metrics in the model. Do not call or invent a tool that the runtime has not advertised.

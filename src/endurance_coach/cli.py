@@ -65,7 +65,7 @@ def build_parser() -> argparse.ArgumentParser:
         "--limit",
         type=_positive_int,
         default=50,
-        help="maximum recent cycling activities to analyze, up to 500 (default: 50)",
+        help="maximum recent training activities to analyze, up to 500 (default: 50)",
     )
     coros = subparsers.add_parser(
         "coros", help="access supplementary recovery data through read-only COROS MCP tools"
