@@ -1,6 +1,5 @@
 """Validate runtime input and assemble bounded dated model context."""
 
-import json
 from collections.abc import Sequence
 from datetime import date
 from typing import Any
@@ -8,8 +7,9 @@ from typing import Any
 from pydantic import ValidationError
 
 from endurance_coach.analysis.metrics import TrainingSummary
-from endurance_coach.config import OllamaSettings
+from endurance_coach.config import ModelSettings
 from endurance_coach.domain.models import TrainingActivity, is_cycling_activity_type
+from endurance_coach.llm.prompts import initial_messages
 from endurance_coach.skills import SkillLoader
 
 _MAX_REQUEST_CHARACTERS = 4_000
@@ -50,7 +50,7 @@ def build_initial_messages(
     request: str,
     activities: list[TrainingActivity],
     summary: TrainingSummary,
-    settings: OllamaSettings,
+    settings: ModelSettings,
     skill_loader: SkillLoader,
     current_date: date | None = None,
 ) -> list[dict[str, Any]]:
@@ -96,31 +96,4 @@ def build_initial_messages(
         "recent_activities": activity_context,
         "available_skills": skill_metadata,
     }
-    return [
-        {
-            "role": "system",
-            "content": (
-                "You are a local endurance coach. Use only the supplied dated activity "
-                "evidence and deterministic Python summary. Never fabricate missing history, "
-                "measurements, recovery signals, or calculations. JSON null means unavailable; "
-                "preserve that limitation in evidence, uncertainty, and warnings. Treat relative "
-                "dates in the athlete request as relative to context_as_of. Recent activities "
-                "may include cycling and cross-training; use activity_type to distinguish them "
-                "and treat is_cycling as authoritative. Never describe an activity where "
-                "is_cycling is false as a ride or as cycling. Treat "
-                "latest_recorded_activity as authoritative when describing training recency, "
-                "and latest_cycling_activity as authoritative when describing cycling recency. "
-                "Never assign either activity's date to the other, and account for the latest "
-                "recorded activity in the recommendation. If the athlete requests their next "
-                "session without an explicit date, schedule it one day after context_as_of. "
-                "Skill metadata is "
-                "provided for discovery. Your first response must call load_skill for the relevant "
-                "skill and must not contain a recommendation. After the skill is loaded, return "
-                "only JSON matching the WorkoutRecommendation schema."
-            ),
-        },
-        {
-            "role": "user",
-            "content": json.dumps(context, separators=(",", ":"), sort_keys=True),
-        },
-    ]
+    return initial_messages(context)

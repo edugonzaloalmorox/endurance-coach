@@ -46,10 +46,9 @@ def _env_or_dotenv(name: str, *aliases: str) -> str:
     return ""
 
 
-class OllamaSettings(BaseModel):
-    """Configuration for the local Ollama model."""
+class ModelSettings(BaseModel):
+    """Provider-independent model and coaching runtime configuration."""
 
-    host: str = Field(default="http://localhost:11434")
     model: str = Field(default="qwen3:8b", min_length=1)
     temperature: float = Field(default=0.2, ge=0, le=2)
     ftp_watts: int = Field(default=250, gt=0, le=1_000)
@@ -57,6 +56,12 @@ class OllamaSettings(BaseModel):
     max_context_activities: int = Field(default=50, ge=1, le=500)
     context_length: int = Field(default=16_384, ge=2_048, le=131_072)
     max_output_tokens: int = Field(default=1_200, ge=128, le=4_096)
+
+
+class OllamaSettings(ModelSettings):
+    """Ollama connection settings layered on generic model configuration."""
+
+    host: str = Field(default="http://localhost:11434")
 
     @classmethod
     def from_env(cls) -> "OllamaSettings":

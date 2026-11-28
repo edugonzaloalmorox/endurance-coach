@@ -1,4 +1,4 @@
-"""Validate Ollama assistant messages and execute allowlisted runtime tools."""
+"""Validate assistant messages and execute allowlisted runtime tools."""
 
 from collections.abc import Mapping, Sequence
 from typing import Any
@@ -18,9 +18,9 @@ class _LoadSkillArguments(StrictModel):
     name: str
 
 
-def ollama_tool_definition() -> dict[str, Any]:
-    """Return the Ollama function definition for the skill loader."""
-    definition = ToolDefinition(
+def tool_definition() -> ToolDefinition:
+    """Return the model-agnostic function definition for the skill loader."""
+    return ToolDefinition(
         name="load_skill",
         description="Load the validated instructions for one discovered coaching skill.",
         input_schema={
@@ -35,18 +35,10 @@ def ollama_tool_definition() -> dict[str, Any]:
             "additionalProperties": False,
         },
     )
-    return {
-        "type": "function",
-        "function": {
-            "name": definition.name,
-            "description": definition.description,
-            "parameters": definition.input_schema,
-        },
-    }
 
 
 def as_mapping(value: Any) -> Mapping[str, Any] | None:
-    """Convert an Ollama model object or mapping to a plain mapping."""
+    """Convert a provider model object or mapping to a plain mapping."""
     if isinstance(value, Mapping):
         return value
     model_dump = getattr(value, "model_dump", None)
@@ -98,7 +90,7 @@ def safe_tool_call_message(raw_call: Any, step: int) -> dict[str, Any]:
 
 
 def parse_tool_request(raw_call: Any, step: int, call_number: int) -> ToolRequest:
-    """Convert one validated Ollama tool call to the domain request contract."""
+    """Convert one validated model tool call to the domain request contract."""
     safe_call = safe_tool_call_message(raw_call, step)
     function = safe_call["function"]
     try:

@@ -20,9 +20,10 @@ def test_ask_uses_recent_database_activities_and_prints_validated_json(
         return activities
 
     class FakeRuntime:
-        def __init__(self, settings, skill_loader):
+        def __init__(self, settings, skill_loader, client):
             observed["model"] = settings.model
             observed["skills"] = [skill.name for skill in skill_loader.discover()]
+            observed["client_type"] = type(client).__name__
 
         def run(self, request, supplied_activities, *, current_date):
             observed["request"] = request
@@ -64,6 +65,7 @@ def test_ask_uses_recent_database_activities_and_prints_validated_json(
     assert output["title"] == "Easy aerobic reset"
     assert observed == {
         "activity_ids": ["ride-008", "ride-009", "ride-010"],
+        "client_type": "OllamaChatClient",
         "current_date": date.today().isoformat(),
         "limit": 50,
         "model": "qwen3:8b",

@@ -15,7 +15,7 @@ from endurance_coach.config import (
 from endurance_coach.fixtures import synthetic_activities, write_synthetic_activities
 from endurance_coach.ingestion import FitIngestionError
 from endurance_coach.integrations import CorosClient, CorosError, IntervalsClient, IntervalsError
-from endurance_coach.llm import AgentRuntime, AgentRuntimeError
+from endurance_coach.llm import AgentRuntime, AgentRuntimeError, OllamaChatClient
 from endurance_coach.services import (
     CorosWellnessSyncError,
     IntervalsSyncError,
@@ -206,6 +206,7 @@ def main(argv: list[str] | None = None) -> int:
             recommendation = AgentRuntime(
                 settings=ollama_settings,
                 skill_loader=SkillLoader(Path("coach_skills")),
+                client=OllamaChatClient(ollama_settings.host),
             ).run(args.question, activities, current_date=date.today())
         except (
             AgentRuntimeError,

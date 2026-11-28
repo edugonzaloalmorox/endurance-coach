@@ -4,8 +4,8 @@ Endurance Coach is a local Python AI cycling coach for long-distance training. D
 an implementation-first workflow: build the requested behavior, demonstrate it, add essential
 tests, and run the final test and lint checks. The current product includes
 validated data contracts, deterministic cycling metrics, synthetic training data, runtime skills
-for workout planning and training analysis, a versioned local SQLite schema, and the public seams
-for a local Ollama runtime.
+for workout planning and training analysis, a versioned local SQLite schema, and a provider-neutral
+model client with a local Ollama adapter.
 
 Development-agent instructions and Codex skills guide repository work. They are separate from the
 application's runtime coaching skills in `coach_skills/`, which guide the local coach while it is
@@ -44,6 +44,11 @@ model only when working on functionality that exercises the Ollama agent loop. T
 recommendation contract are not truncated; override it with `OLLAMA_NUM_CTX` when the selected
 model or available memory requires a different bounded value. Each model response is capped at
 1,200 tokens; override the bound with `OLLAMA_NUM_PREDICT`.
+
+The orchestration loop accepts the provider-neutral `ChatClient` contract. System and user prompt
+construction lives in `llm/prompts.py`, while the CLI explicitly supplies `OllamaChatClient` so the
+default remains local. Other providers can be added as adapters without changing coaching logic;
+using one for athlete data requires explicit approval.
 
 `ask` reads up to 50 recent cycling summaries from the local database, computes metrics in Python,
 loads the relevant planning or analysis skill on demand, and returns a validated workout
@@ -124,9 +129,10 @@ uv run pytest
 uv run ruff check .
 ```
 
-The scripted runtime tests exercise the local-model protocol without contacting an Ollama server.
-They verify dated deterministic context, progressive skill loading, final recommendation validation,
-and bounded safe failures. See [`docs/exercises.md`](docs/exercises.md) and
+The scripted runtime tests exercise the provider-neutral model protocol and Ollama translation
+without contacting a model server. They verify dated deterministic context, progressive skill
+loading, final recommendation validation, prompt construction, and bounded safe failures. See
+[`docs/exercises.md`](docs/exercises.md) and
 [`docs/testing-guidelines.md`](docs/testing-guidelines.md).
 
 ## Scope and safety

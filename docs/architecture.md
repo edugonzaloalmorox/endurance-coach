@@ -2,7 +2,8 @@
 
 The design is intentionally small. Pydantic models form the boundaries, pure metric functions do the
 cycling arithmetic, SQLite provides local persistence, and incremental product work connects
-historical ingestion and Agent Skills to Ollama.
+historical ingestion and Agent Skills to a provider-agnostic model boundary, with Ollama as the
+current local adapter.
 
 ```text
 FIT/FIT.GZ + Intervals.icu -> SQLite -> TrainingActivity -> deterministic metrics
@@ -10,7 +11,7 @@ FIT/FIT.GZ + Intervals.icu -> SQLite -> TrainingActivity -> deterministic metric
 user request -> AgentRuntime ----------------------------------+-> WorkoutRecommendation
                     |
                     +-> SkillLoader -> coach_skills/*/SKILL.md
-                    +-> local Ollama model
+                    +-> ChatClient -> local Ollama model
 ```
 
 Historical FIT/FIT.GZ ingestion populates the persistence foundation, with optional Strava-style
@@ -63,9 +64,11 @@ implemented, while automatic coaching-context supplementation remains planned.
   never executed; loading configuration performs no network I/O.
 - `skills/loader.py` discovers validated metadata from immediate runtime-skill directories and
   explicitly loads one selected instruction body while rejecting unsafe names and escaping paths.
-- `llm/context.py`, `llm/protocol.py`, and `llm/runtime.py` separately own evidence assembly,
-  validated tool/message handling, and the bounded `AgentRuntime` loop. `llm/errors.py` defines the
-  safely reportable failure boundary.
+- `llm/prompts.py`, `llm/context.py`, `llm/protocol.py`, and `llm/runtime.py` separately own prompt
+  text, evidence assembly, validated tool/message handling, and the bounded `AgentRuntime` loop.
+  `llm/client.py` defines the provider-neutral request and client contract; `llm/ollama.py`
+  translates that contract to the current local provider. `llm/errors.py` defines the safely
+  reportable failure boundary.
 - `coach_skills/plan-workout/SKILL.md` and `coach_skills/analyze-training/SKILL.md` follow the Agent
   Skills directory and frontmatter rules. The first guides next-workout requests; the second keeps
   observed facts, interpretations, and unavailable training evidence distinct. At discovery time
@@ -110,8 +113,10 @@ measurements remain `null`, deterministic summary metrics and their configured F
 Python, and model thinking is neither requested nor copied into message history. It never silently
 invents activities or power.
 
-No networking occurs in metrics, model validation, skill loading, or sample-data generation. Ollama
-is the sole model network boundary and is expected to run locally.
+No networking occurs in metrics, model validation, skill loading, prompt assembly, or sample-data
+generation. `AgentRuntime` depends only on `ChatClient`; the CLI currently selects the Ollama
+adapter, whose endpoint is expected to run locally. Adding another provider requires an adapter and
+explicit approval before athlete data may leave the local machine.
 
 ## Development boundary
 

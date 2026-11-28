@@ -1,20 +1,21 @@
-"""Bounded local-model runtime for evidence-based workout recommendations."""
+"""Bounded model runtime for evidence-based workout recommendations."""
 
 import json
-from collections.abc import Mapping, Sequence
+from collections.abc import Sequence
 from datetime import date
 from typing import Any
 
-import ollama
 from pydantic import ValidationError
 
 from endurance_coach.analysis.metrics import summarize_training
-from endurance_coach.config import OllamaSettings
+from endurance_coach.config import ModelSettings
 from endurance_coach.domain.models import (
+    ToolDefinition,
     TrainingActivity,
     WorkoutRecommendation,
     is_cycling_activity_type,
 )
+from endurance_coach.llm.client import ChatClient, ChatRequest
 from endurance_coach.llm.context import (
     build_initial_messages,
     validate_activities,
@@ -29,15 +30,15 @@ from endurance_coach.llm.errors import (
 )
 from endurance_coach.llm.protocol import (
     execute_tool,
-    ollama_tool_definition,
     parse_assistant_message,
     parse_tool_request,
+    tool_definition,
 )
 from endurance_coach.skills import SkillLoader
 
 
-def _ollama_recommendation_schema() -> dict[str, Any]:
-    """Return the recommendation schema with local references expanded for Ollama."""
+def _recommendation_schema() -> dict[str, Any]:
+    """Return a portable recommendation schema with local references expanded."""
     schema = WorkoutRecommendation.model_json_schema()
     definitions = schema.get("$defs", {})
 
@@ -70,13 +71,13 @@ def _ollama_recommendation_schema() -> dict[str, Any]:
 
 
 class AgentRuntime:
-    """Coordinate local Ollama messages, skill loading, and output validation."""
+    """Coordinate provider-agnostic messages, skill loading, and validation."""
 
     def __init__(
         self,
-        settings: OllamaSettings,
+        settings: ModelSettings,
         skill_loader: SkillLoader,
-        client: Any | None = None,
+        client: ChatClient,
     ) -> None:
         self.settings = settings
         self.skill_loader = skill_loader
@@ -132,13 +133,11 @@ class AgentRuntime:
             self.skill_loader,
             current_date,
         )
-        tools = [ollama_tool_definition()]
-        client = self.client or ollama.Client(host=self.settings.host)
+        tools = [tool_definition()]
         loaded_skills: set[str] = set()
 
         for step in range(1, self.settings.max_steps + 1):
             response_message = self._chat(
-                client,
                 messages,
                 tools,
                 step,
@@ -210,38 +209,30 @@ class AgentRuntime:
 
     def _chat(
         self,
-        client: Any,
         messages: list[dict[str, Any]],
-        tools: list[dict[str, Any]],
+        tools: list[ToolDefinition],
         step: int,
         *,
         require_recommendation: bool,
     ) -> Any:
         try:
-            request: dict[str, Any] = {
-                "model": self.settings.model,
-                "messages": messages,
-                "think": False,
-                "options": {
-                    "temperature": self.settings.temperature,
-                    "num_ctx": self.settings.context_length,
-                    "num_predict": self.settings.max_output_tokens,
-                },
-            }
-            if require_recommendation:
-                request["format"] = _ollama_recommendation_schema()
-            else:
-                request["tools"] = tools
-            response = client.chat(
-                **request,
+            return self.client.complete(
+                ChatRequest(
+                    model=self.settings.model,
+                    messages=messages,
+                    temperature=self.settings.temperature,
+                    context_length=self.settings.context_length,
+                    max_output_tokens=self.settings.max_output_tokens,
+                    tools=None if require_recommendation else tools,
+                    response_schema=(
+                        _recommendation_schema() if require_recommendation else None
+                    ),
+                )
             )
         except Exception as exc:
             raise AgentClientError(
-                f"local model request failed at step {step} ({type(exc).__name__})"
+                f"model provider request failed at step {step} ({type(exc).__name__})"
             ) from None
-        if isinstance(response, Mapping):
-            return response.get("message")
-        return getattr(response, "message", None)
 
     def _parse_final_output(self, content: str, step: int) -> WorkoutRecommendation:
         try:

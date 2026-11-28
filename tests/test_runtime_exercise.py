@@ -18,19 +18,19 @@ from endurance_coach.llm import (
 from endurance_coach.skills import SkillLoader
 
 
-class ScriptedOllamaClient:
-    """Emit prescribed responses while recording immutable request snapshots."""
+class ScriptedModelClient:
+    """Emit prescribed provider-neutral responses and record request snapshots."""
 
     def __init__(self, *responses) -> None:
         self.responses = list(responses)
         self.requests = []
 
-    def chat(self, **kwargs):
-        self.requests.append(copy.deepcopy(kwargs))
+    def complete(self, request):
+        self.requests.append(copy.deepcopy(request))
         response = self.responses.pop(0)
         if isinstance(response, Exception):
             raise response
-        return response
+        return response["message"]
 
 
 def tool_call(name="load_skill", arguments=None, *, thinking=None):
@@ -86,7 +86,7 @@ def make_runtime(client=None, **settings) -> AgentRuntime:
 
 
 def test_runtime_executes_skill_tool_call_and_validates_final_output(activities):
-    client = ScriptedOllamaClient(
+    client = ScriptedModelClient(
         tool_call(thinking="private chain of thought"),
         final_response(),
     )
@@ -96,12 +96,12 @@ def test_runtime_executes_skill_tool_call_and_validates_final_output(activities)
     assert len(client.requests) == 2
     assert result.source_skill == "plan-workout"
     assert result.duration_minutes == 30
-    assert client.requests[0]["model"] == "qwen3:8b"
-    assert client.requests[0]["think"] is False
-    assert "format" not in client.requests[0]
-    assert "tools" in client.requests[0]
-    assert "tools" not in client.requests[1]
-    recommendation_schema = client.requests[1]["format"]
+    assert client.requests[0].model == "qwen3:8b"
+    assert client.requests[0].response_schema is None
+    assert client.requests[0].tools is not None
+    assert client.requests[1].tools is None
+    recommendation_schema = client.requests[1].response_schema
+    assert recommendation_schema is not None
     assert recommendation_schema["type"] == "object"
     assert set(recommendation_schema["required"]) == {
         "workout_date",
@@ -117,7 +117,7 @@ def test_runtime_executes_skill_tool_call_and_validates_final_output(activities)
     }
     assert "$defs" not in recommendation_schema
 
-    first_messages = client.requests[0]["messages"]
+    first_messages = client.requests[0].messages
     assert [message["role"] for message in first_messages] == ["system", "user"]
     assert "# Plan a cycling workout" not in json.dumps(first_messages)
     assert "Never fabricate missing history" in first_messages[0]["content"]
@@ -152,7 +152,7 @@ def test_runtime_executes_skill_tool_call_and_validates_final_output(activities)
     assert missing_power["average_power_w"] is None
     assert missing_power["normalized_power_w"] is None
 
-    second_messages = client.requests[1]["messages"]
+    second_messages = client.requests[1].messages
     assert [message["role"] for message in second_messages] == [
         "system",
         "user",
@@ -167,10 +167,10 @@ def test_runtime_executes_skill_tool_call_and_validates_final_output(activities)
     assert tool_result["content"]["name"] == "plan-workout"
     assert "# Plan a cycling workout" in tool_result["content"]["instructions"]
 
-    tool = client.requests[0]["tools"][0]["function"]
-    assert tool["name"] == "load_skill"
-    assert tool["parameters"]["required"] == ["name"]
-    assert tool["parameters"]["additionalProperties"] is False
+    tool = client.requests[0].tools[0]
+    assert tool.name == "load_skill"
+    assert tool.input_schema["required"] == ["name"]
+    assert tool.input_schema["additionalProperties"] is False
 
 
 def test_runtime_distinguishes_latest_cross_training_from_latest_ride(activities):
@@ -186,11 +186,11 @@ def test_runtime_distinguishes_latest_cross_training_from_latest_ride(activities
         }
     )
     supplied = [*activities[:-1], latest_run]
-    client = ScriptedOllamaClient(tool_call(), final_response())
+    client = ScriptedModelClient(tool_call(), final_response())
 
     make_runtime(client).run("Recommend my next cycling session", supplied)
 
-    messages = client.requests[0]["messages"]
+    messages = client.requests[0].messages
     context = json.loads(messages[1]["content"])
     assert context["training_data_through"] == "2026-11-03"
     assert context["days_since_last_activity"] == 0
@@ -219,7 +219,7 @@ def test_runtime_distinguishes_latest_cross_training_from_latest_ride(activities
 
 
 def test_runtime_refuses_to_plan_without_activity_data():
-    client = ScriptedOllamaClient(final_response())
+    client = ScriptedModelClient(final_response())
 
     with pytest.raises(MissingTrainingDataError, match="activity"):
         make_runtime(client).run("What should I ride tomorrow?", [])
@@ -229,7 +229,7 @@ def test_runtime_refuses_to_plan_without_activity_data():
 
 @pytest.mark.parametrize("request_value", ["", "   ", 123])
 def test_runtime_rejects_invalid_request_before_calling_model(activities, request_value):
-    client = ScriptedOllamaClient(final_response())
+    client = ScriptedModelClient(final_response())
 
     with pytest.raises(ValueError, match="request"):
         make_runtime(client).run(request_value, activities)
@@ -240,7 +240,7 @@ def test_runtime_rejects_invalid_request_before_calling_model(activities, reques
 def test_runtime_revalidates_activity_inputs_before_calling_model(activities):
     invalid = activities[0].model_dump()
     invalid["duration_minutes"] = 0
-    client = ScriptedOllamaClient(final_response())
+    client = ScriptedModelClient(final_response())
 
     with pytest.raises(ValueError, match="invalid activity"):
         make_runtime(client).run("Plan tomorrow", [invalid])
@@ -249,7 +249,7 @@ def test_runtime_revalidates_activity_inputs_before_calling_model(activities):
 
 
 def test_runtime_bounds_activity_context(activities):
-    client = ScriptedOllamaClient(final_response())
+    client = ScriptedModelClient(final_response())
 
     with pytest.raises(ValueError, match="context limit of 2"):
         make_runtime(client, max_context_activities=2).run("Plan tomorrow", activities)
@@ -283,18 +283,18 @@ def test_runtime_bounds_activity_context(activities):
 )
 def test_runtime_terminates_on_malformed_model_behavior(activities, response, error, match):
     with pytest.raises(error, match=match):
-        make_runtime(ScriptedOllamaClient(response)).run("Plan tomorrow", activities)
+        make_runtime(ScriptedModelClient(response)).run("Plan tomorrow", activities)
 
 
 def test_runtime_rejects_recommendation_without_loaded_skill_at_limit(activities):
     with pytest.raises(AgentProtocolError, match="before loading a skill"):
-        make_runtime(ScriptedOllamaClient(final_response()), max_steps=1).run(
+        make_runtime(ScriptedModelClient(final_response()), max_steps=1).run(
             "Plan tomorrow", activities
         )
 
 
 def test_runtime_reports_client_error_without_exposing_client_message(activities):
-    client = ScriptedOllamaClient(ConnectionError("secret-token=do-not-expose"))
+    client = ScriptedModelClient(ConnectionError("secret-token=do-not-expose"))
 
     with pytest.raises(AgentClientError) as error:
         make_runtime(client).run("Plan tomorrow", activities)
@@ -306,7 +306,7 @@ def test_runtime_reports_client_error_without_exposing_client_message(activities
 
 
 def test_runtime_retries_invalid_recommendation_with_bounded_feedback(activities):
-    client = ScriptedOllamaClient(
+    client = ScriptedModelClient(
         tool_call(),
         {"message": {"role": "assistant", "content": "not-json"}},
         final_response(),
@@ -318,14 +318,14 @@ def test_runtime_retries_invalid_recommendation_with_bounded_feedback(activities
 
     assert result.source_skill == "plan-workout"
     assert len(client.requests) == 3
-    feedback = client.requests[2]["messages"][-1]
+    feedback = client.requests[2].messages[-1]
     assert feedback["role"] == "user"
     assert "did not match" in feedback["content"]
     assert "not-json" not in feedback["content"]
 
 
 def test_runtime_redirects_premature_wrapped_recommendation_to_skill_tool(activities):
-    client = ScriptedOllamaClient(
+    client = ScriptedModelClient(
         {
             "message": {
                 "role": "assistant",
@@ -341,15 +341,15 @@ def test_runtime_redirects_premature_wrapped_recommendation_to_skill_tool(activi
     )
 
     assert result.source_skill == "plan-workout"
-    correction = client.requests[1]["messages"][-1]
+    correction = client.requests[1].messages[-1]
     assert correction["role"] == "user"
     assert "Call load_skill" in correction["content"]
-    assert "format" not in client.requests[1]
-    assert "format" in client.requests[2]
+    assert client.requests[1].response_schema is None
+    assert client.requests[2].response_schema is not None
 
 
 def test_runtime_rejects_invalid_recommendation_at_step_limit(activities):
-    client = ScriptedOllamaClient(
+    client = ScriptedModelClient(
         tool_call(),
         {"message": {"role": "assistant", "content": json.dumps({})}},
     )
@@ -359,7 +359,7 @@ def test_runtime_rejects_invalid_recommendation_at_step_limit(activities):
 
 
 def test_runtime_stops_at_configured_step_limit(activities):
-    client = ScriptedOllamaClient(tool_call(), tool_call(), final_response())
+    client = ScriptedModelClient(tool_call(), tool_call(), final_response())
 
     with pytest.raises(AgentIterationLimitError, match="within 2 steps"):
         make_runtime(client, max_steps=2).run("Plan tomorrow", activities)
