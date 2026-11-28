@@ -50,14 +50,25 @@ def tool_call(name="load_skill", arguments=None, *, thinking=None):
     return {"message": message}
 
 
-def final_response():
+def final_response(activity_type="cycling"):
+    if activity_type == "run":
+        objective = (
+            "Support recovery from the latest run while maintaining cycling consistency."
+        )
+        rationale = (
+            "The latest recorded session was a run, so its cross-training load supports "
+            "an easy ride next."
+        )
+    else:
+        objective = "Support cycling recovery while maintaining easy aerobic movement."
+        rationale = "Recent cycling volume was high and the latest session was a recovery ride."
     payload = {
         "workout_date": "2026-11-04",
         "title": "Easy spin",
         "ride_kind": "recovery",
         "duration_minutes": 30,
-        "objective": "Support recovery while maintaining easy aerobic movement.",
-        "rationale": "Recent volume was high and the latest session was a recovery ride.",
+        "objective": objective,
+        "rationale": rationale,
         "evidence": [
             {
                 "observation": "Ten rides totalled 423.1 km in the training window.",
@@ -186,7 +197,7 @@ def test_runtime_distinguishes_latest_cross_training_from_latest_ride(activities
         }
     )
     supplied = [*activities[:-1], latest_run]
-    client = ScriptedModelClient(tool_call(), final_response())
+    client = ScriptedModelClient(tool_call(), final_response(), final_response("run"))
 
     make_runtime(client).run("Recommend my next cycling session", supplied)
 
@@ -216,6 +227,10 @@ def test_runtime_distinguishes_latest_cross_training_from_latest_ride(activities
     assert context["deterministic_training_summary"]["total_tss"] == 735.5
     assert all("title" not in item for item in context["recent_activities"])
     assert "schedule it one day after context_as_of" in messages[0]["content"]
+    assert "Cycling is the athlete's primary long-term sport" in messages[0]["content"]
+    correction = client.requests[2].messages[-1]
+    assert correction["role"] == "user"
+    assert "latest activity type 'run'" in correction["content"]
 
 
 def test_runtime_refuses_to_plan_without_activity_data():

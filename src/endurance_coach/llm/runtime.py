@@ -1,6 +1,7 @@
 """Bounded model runtime for evidence-based workout recommendations."""
 
 import json
+import re
 from collections.abc import Sequence
 from datetime import date
 from typing import Any
@@ -35,6 +36,53 @@ from endurance_coach.llm.protocol import (
     tool_definition,
 )
 from endurance_coach.skills import SkillLoader
+
+
+def _activity_reference_terms(activity_type: str) -> tuple[str, ...]:
+    """Return safe text fragments that identify an activity in model prose."""
+    normalized = activity_type.strip().lower().replace("_", " ").replace("-", " ")
+    if is_cycling_activity_type(activity_type):
+        return ("cycling", "ride", "bike", "bicycl")
+    aliases = {
+        "run": ("run",),
+        "running": ("run",),
+        "hike": ("hik",),
+        "hiking": ("hik",),
+        "swim": ("swim",),
+        "swimming": ("swim",),
+        "walk": ("walk",),
+        "walking": ("walk",),
+        "strength": ("strength", "resistance", "gym"),
+        "strength training": ("strength", "resistance", "gym"),
+    }
+    return aliases.get(normalized, (normalized,))
+
+
+def _validate_latest_activity_consideration(
+    recommendation: WorkoutRecommendation,
+    latest_activity: TrainingActivity,
+    step: int,
+) -> None:
+    """Require objective and rationale to acknowledge the latest training type."""
+    terms = _activity_reference_terms(latest_activity.activity_type)
+    missing_fields = [
+        field_name
+        for field_name in ("objective", "rationale")
+        if not any(
+            re.search(
+                rf"\b{re.escape(term)}\w*\b",
+                getattr(recommendation, field_name),
+                flags=re.IGNORECASE,
+            )
+            for term in terms
+        )
+    ]
+    if missing_fields:
+        fields = " and ".join(missing_fields)
+        raise AgentProtocolError(
+            f"model {fields} did not account for latest activity type "
+            f"{latest_activity.activity_type!r} at step {step}"
+        )
 
 
 def _recommendation_schema() -> dict[str, Any]:
@@ -182,6 +230,11 @@ class AgentRuntime:
                 continue
             try:
                 recommendation = self._parse_final_output(content, step)
+                _validate_latest_activity_consideration(
+                    recommendation,
+                    validated_activities[-1],
+                    step,
+                )
             except AgentProtocolError as exc:
                 if step == self.settings.max_steps:
                     raise
@@ -191,7 +244,9 @@ class AgentRuntime:
                         "content": (
                             "The previous response did not match the required "
                             "WorkoutRecommendation JSON schema. Correct it using only the "
-                            "existing evidence and loaded skill, then return JSON only. "
+                            "existing evidence and loaded skill. Both objective and rationale "
+                            "must explicitly account for latest_recorded_activity, including "
+                            "its activity_type, then return JSON only. "
                             f"Validation details: {exc}"
                         ),
                     }

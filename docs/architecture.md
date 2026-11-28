@@ -111,7 +111,9 @@ stops on a final answer, parses JSON, and validates it with `WorkoutRecommendati
 structured response receives bounded correction feedback before the remaining step limit. Raw missing
 measurements remain `null`, deterministic summary metrics and their configured FTP input come from
 Python, and model thinking is neither requested nor copied into message history. It never silently
-invents activities or power.
+invents activities or power. Cycling is the primary recommendation goal, but the runtime requires
+both objective and rationale to identify the latest recorded activity type. A response that ignores
+or misclassifies a latest run or other cross-training session receives bounded correction feedback.
 
 No networking occurs in metrics, model validation, skill loading, prompt assembly, or sample-data
 generation. `AgentRuntime` depends only on `ChatClient`; the CLI currently selects the Ollama
