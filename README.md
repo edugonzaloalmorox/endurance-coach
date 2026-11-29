@@ -153,3 +153,15 @@ The coach may propose a workout-plan modification, but it must never apply one w
 explicit approval. See [`docs/architecture.md`](docs/architecture.md) for component boundaries and
 data flow.
 
+## Observability
+
+Logfire tracing is available at the CLI boundary and is disabled by default. Enable safe local
+console traces with `ENDURANCE_COACH_LOGFIRE_ENABLED=true`. Traces contain the top-level command
+name and timing only; CLI arguments, prompts, paths, credentials, activity records, health data,
+and result payloads are not attached, and Python argument inspection is disabled.
+
+To export traces, additionally set `ENDURANCE_COACH_LOGFIRE_SEND_TO_LOGFIRE=true` and provide a
+`LOGFIRE_TOKEN`. This is a deliberate external disclosure boundary: leave sending disabled for a
+fully local setup. Set `ENDURANCE_COACH_LOGFIRE_CONSOLE=false` to suppress local trace output and
+`ENDURANCE_COACH_ENVIRONMENT` to label the deployment.
+

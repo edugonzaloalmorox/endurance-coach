@@ -46,6 +46,38 @@ def _env_or_dotenv(name: str, *aliases: str) -> str:
     return ""
 
 
+def _boolean_setting(name: str, *, default: bool = False) -> bool:
+    """Load a strict boolean setting without silently enabling telemetry."""
+    value = _env_or_dotenv(name)
+    if not value:
+        return default
+    normalized = value.casefold()
+    if normalized in {"1", "true", "yes", "on"}:
+        return True
+    if normalized in {"0", "false", "no", "off"}:
+        return False
+    raise ValueError(f"{name} must be a boolean")
+
+
+class ObservabilitySettings(BaseModel):
+    """Privacy-preserving Logfire configuration for CLI traces."""
+
+    enabled: bool = False
+    send_to_logfire: bool = False
+    console: bool = True
+    environment: str = Field(default="local", min_length=1, max_length=64)
+
+    @classmethod
+    def from_env(cls) -> "ObservabilitySettings":
+        """Load opt-in observability settings from environment or local dotenv."""
+        return cls(
+            enabled=_boolean_setting("ENDURANCE_COACH_LOGFIRE_ENABLED"),
+            send_to_logfire=_boolean_setting("ENDURANCE_COACH_LOGFIRE_SEND_TO_LOGFIRE"),
+            console=_boolean_setting("ENDURANCE_COACH_LOGFIRE_CONSOLE", default=True),
+            environment=_env_or_dotenv("ENDURANCE_COACH_ENVIRONMENT") or "local",
+        )
+
+
 class ModelSettings(BaseModel):
     """Provider-independent model and coaching runtime configuration."""
 

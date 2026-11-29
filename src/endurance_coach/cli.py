@@ -9,6 +9,7 @@ from endurance_coach.analysis import MissingTrainingDataError, summarize_trainin
 from endurance_coach.config import (
     CorosSettings,
     IntervalsSettings,
+    ObservabilitySettings,
     OllamaSettings,
     StorageSettings,
 )
@@ -16,6 +17,7 @@ from endurance_coach.fixtures import synthetic_activities, write_synthetic_activ
 from endurance_coach.ingestion import FitIngestionError
 from endurance_coach.integrations import CorosClient, CorosError, IntervalsClient, IntervalsError
 from endurance_coach.llm import AgentRuntime, AgentRuntimeError, OllamaChatClient
+from endurance_coach.observability import configure_observability
 from endurance_coach.services import (
     CorosWellnessSyncError,
     IntervalsSyncError,
@@ -169,6 +171,15 @@ def main(argv: list[str] | None = None) -> int:
         Zero on success or two for a safely reported storage failure.
     """
     args = build_parser().parse_args(argv)
+    observability = configure_observability(ObservabilitySettings.from_env())
+    if observability is None:
+        return _run_command(args)
+    with observability.span("endurance coach CLI command", command=args.command):
+        return _run_command(args)
+
+
+def _run_command(args: argparse.Namespace) -> int:
+    """Run a parsed command without recording arguments or result payloads."""
     if args.command == "config":
         print(OllamaSettings.from_env().model_dump_json(indent=2))
     elif args.command == "coros":
