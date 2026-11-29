@@ -34,6 +34,7 @@ make update-db
 uv run endurance-coach coros discover
 uv run endurance-coach coros recovery --days 7
 uv run endurance-coach coros sync-wellness
+uv run endurance-coach recovery-trends
 uv run endurance-coach ask "Based on my last workouts, what should I focus next"
 uv run endurance-coach metrics --ftp 250
 ```
@@ -110,6 +111,12 @@ successful cursor with a two-day overlap. Use `--days 1..30` to force a bounded 
 and its cursor are committed atomically, overlap retries update existing `(date, source)` rows, and
 temporarily missing values never replace measurements already stored. Command output contains only
 aggregate counts, not health values.
+
+`recovery-trends` reads those local observations and compares the most recent seven days with the
+preceding 21-day baseline. It reports medians, absolute and percentage changes, sample counts,
+dates, units, source provenance, freshness, and unusual-measurement counts without interpreting a
+change as healthy or unhealthy. Missing, sparse, or stale signals remain explicitly unavailable for
+comparison. Use `--as-of`, `--recent-days`, and `--baseline-days` for bounded alternatives.
 
 Run `make update-db` at the start of each fresh local session to update the database through today.
 For a brand-new database, bootstrap it once with

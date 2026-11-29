@@ -536,6 +536,52 @@ def load_recent_training_activities(
         raise StorageError("training activity loading failed") from exc
 
 
+def load_wellness_observations(
+    path: Path, *, oldest: date, newest: date
+) -> tuple[WellnessObservation, ...]:
+    """Load measured recovery signals from a bounded inclusive date range.
+
+    Weight-only rows and null recovery fields are omitted rather than inferred.
+    The returned observations retain their source provenance.
+    """
+    if newest < oldest:
+        raise ValueError("wellness newest date cannot precede oldest date")
+    if (newest - oldest).days > 366:
+        raise ValueError("wellness date range cannot exceed 367 days")
+    if not path.exists():
+        raise StorageError("training database is not initialized")
+    try:
+        with _connect(path) as connection:
+            connection.execute("PRAGMA query_only = ON")
+            status = _status(connection)
+            if not status.initialized:
+                raise StorageError("training database is not initialized")
+            rows = connection.execute(
+                """SELECT date, source, resting_heart_rate_bpm, hrv_ms, sleep_seconds
+                   FROM wellness
+                   WHERE date BETWEEN ? AND ?
+                     AND (resting_heart_rate_bpm IS NOT NULL
+                          OR hrv_ms IS NOT NULL
+                          OR sleep_seconds IS NOT NULL)
+                   ORDER BY date, source""",
+                (oldest.isoformat(), newest.isoformat()),
+            ).fetchall()
+        return tuple(
+            WellnessObservation(
+                date=date.fromisoformat(str(row[0])),
+                source=str(row[1]),
+                resting_heart_rate_bpm=row[2],
+                hrv_ms=row[3],
+                sleep_seconds=None if row[4] is None else round(float(row[4])),
+            )
+            for row in rows
+        )
+    except (StorageError, UnsupportedSchemaVersion):
+        raise
+    except (OSError, sqlite3.Error, ValueError, TypeError) as exc:
+        raise StorageError("wellness observation loading failed") from exc
+
+
 def _training_activity_from_row(row: tuple[object, ...]) -> TrainingActivity:
     """Map one private SQLite result row to the bounded coaching contract."""
     source_type = str(row[11])

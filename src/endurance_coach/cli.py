@@ -2,10 +2,14 @@
 
 import argparse
 import json
-from datetime import date
+from datetime import date, timedelta
 from pathlib import Path
 
-from endurance_coach.analysis import MissingTrainingDataError, summarize_training
+from endurance_coach.analysis import (
+    MissingTrainingDataError,
+    calculate_recovery_trends,
+    summarize_training,
+)
 from endurance_coach.config import (
     CorosSettings,
     IntervalsSettings,
@@ -32,6 +36,7 @@ from endurance_coach.storage import (
     initialize_database,
     inspect_database,
     load_recent_training_activities,
+    load_wellness_observations,
 )
 
 
@@ -94,6 +99,18 @@ def build_parser() -> argparse.ArgumentParser:
         type=_positive_int,
         help="explicit lookback from 1 through 30 days (default: incremental)",
     )
+    recovery_trends = subparsers.add_parser(
+        "recovery-trends",
+        help="compare recent local recovery signals with their preceding baseline",
+    )
+    recovery_trends.add_argument(
+        "--as-of",
+        type=_iso_date,
+        default=date.today(),
+        help="inclusive analysis date (default: today)",
+    )
+    recovery_trends.add_argument("--recent-days", type=_positive_int, default=7)
+    recovery_trends.add_argument("--baseline-days", type=_positive_int, default=21)
     database = subparsers.add_parser("db", help="manage the local training database")
     database_commands = database.add_subparsers(dest="database_command", required=True)
     database_commands.add_parser("init", help="initialize or upgrade the local database")
@@ -228,6 +245,32 @@ def _run_command(args: argparse.Namespace) -> int:
             print(json.dumps({"error": str(exc)}))
             return 2
         print(recommendation.model_dump_json(indent=2))
+    elif args.command == "recovery-trends":
+        try:
+            if (
+                args.recent_days > 90
+                or args.baseline_days > 365
+                or args.recent_days + args.baseline_days > 367
+            ):
+                raise ValueError("recovery trend windows exceed supported bounds")
+            oldest = args.as_of - timedelta(
+                days=max(366, args.recent_days + args.baseline_days) - 1
+            )
+            observations = load_wellness_observations(
+                StorageSettings.from_env().database_path,
+                oldest=oldest,
+                newest=args.as_of,
+            )
+            report = calculate_recovery_trends(
+                observations,
+                as_of_date=args.as_of,
+                recent_days=args.recent_days,
+                baseline_days=args.baseline_days,
+            )
+        except (StorageError, ValueError) as exc:
+            print(json.dumps({"error": str(exc)}))
+            return 2
+        print(report.model_dump_json(indent=2))
     elif args.command == "db":
         settings = StorageSettings.from_env()
         try:
