@@ -1,6 +1,6 @@
 ---
 name: plan-workout
-description: Plans one safe cycling workout from recent training, including cross-training, and current fatigue. Use when a cyclist asks what ride to do next or requests a workout recommendation.
+description: Plans one safe cycling workout from recent training, cross-training, and measured recovery trends. Use when a cyclist asks what ride to do next or requests a workout recommendation.
 metadata:
   author: endurance-coach
   version: "0.1.0"
@@ -8,8 +8,8 @@ metadata:
 
 # Plan a cycling workout
 
-Create one workout for the requested date. Base the decision only on the supplied activities and
-training summary; do not invent health, recovery, or power data.
+Create one workout for the requested date. Base the decision only on the supplied activities,
+training summary, and recovery trends; do not invent health, recovery, or power data.
 
 ## Process
 
@@ -24,10 +24,18 @@ training summary; do not invent health, recovery, or power data.
    activity. Do not infer intensity or perceived exertion when those fields are null.
 3. Prefer recovery or endurance after a demanding interval or long-ride day. Do not prescribe two
    high-intensity days in succession.
-4. Return exactly one recommendation matching the `WorkoutRecommendation` contract. When the
+4. Review every signal in `deterministic_recovery_trends`, including its status, window, sample
+   sizes, sources, and limitations. Consider recovery alongside training load. Do not diagnose,
+   infer a missing signal, or let one signal alone determine the workout. When recovery is stale,
+   insufficient, unavailable, or conflicts with training evidence, increase uncertainty and make
+   the recommendation cautious.
+5. Cite at least one factual item from `deterministic_training_summary` or `recent_activities` and
+   one from `deterministic_recovery_trends` in `evidence`, even when the recovery fact is that data
+   is unavailable. Use the exact source name `deterministic_recovery_trends` for recovery evidence.
+6. Return exactly one recommendation matching the `WorkoutRecommendation` contract. When the
    athlete asks for the next session without naming a date, set `workout_date` to the day after
    `context_as_of`.
-5. Make all step durations add up to the workout's total duration.
+7. Make all step durations add up to the workout's total duration.
 
 ## Exact output shape
 
@@ -44,7 +52,7 @@ Return one JSON object with exactly these fields and nested field names:
   "evidence": [
     {
       "observation": "factual observation from the supplied context",
-      "source": "deterministic_training_summary, recent_activities, or latest_recorded_activity"
+      "source": "deterministic_training_summary, recent_activities, latest_recorded_activity, or deterministic_recovery_trends"
     }
   ],
   "uncertainty": {

@@ -17,17 +17,17 @@ def test_skill_discovery_returns_metadata_only():
         SkillMetadata(
             name="analyze-training",
             description=(
-                "Analyzes recent cycling and cross-training from supplied deterministic metrics "
-                "and dated activities. Use when a cyclist asks about training patterns, load, "
-                "consistency, progress, or what the evidence suggests."
+                "Analyzes recent cycling, cross-training, and measured recovery from supplied "
+                "deterministic evidence. Use when a cyclist asks about training patterns, load, "
+                "consistency, progress, recovery, or what the evidence suggests."
             ),
         ),
         SkillMetadata(
             name="plan-workout",
             description=(
-                "Plans one safe cycling workout from recent training, including cross-training, "
-                "and current fatigue. Use when a cyclist asks what ride to do next or requests a "
-                "workout recommendation."
+                "Plans one safe cycling workout from recent training, cross-training, and "
+                "measured recovery trends. Use when a cyclist asks what ride to do next or "
+                "requests a workout recommendation."
             ),
         )
     ]
@@ -54,6 +54,7 @@ def test_analyze_training_skill_preserves_evidence_boundaries():
     assert "Observed:" in skill.instructions
     assert "Interpreted:" in skill.instructions
     assert "Unavailable:" in skill.instructions
+    assert "deterministic_recovery_trends" in skill.instructions
     assert "Do not convert missing values into zero" in skill.instructions
     assert "source_skill` to `analyze-training`" in skill.instructions
 

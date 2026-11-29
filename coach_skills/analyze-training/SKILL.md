@@ -1,6 +1,6 @@
 ---
 name: analyze-training
-description: Analyzes recent cycling and cross-training from supplied deterministic metrics and dated activities. Use when a cyclist asks about training patterns, load, consistency, progress, or what the evidence suggests.
+description: Analyzes recent cycling, cross-training, and measured recovery from supplied deterministic evidence. Use when a cyclist asks about training patterns, load, consistency, progress, recovery, or what the evidence suggests.
 metadata:
   author: endurance-coach
   version: "0.1.0"
@@ -20,19 +20,24 @@ cautious next-workout recommendation matching the required `WorkoutRecommendatio
    name the discipline and `is_cycling` as the authoritative cycling classification. Use
    `latest_recorded_activity` for overall recency and `latest_cycling_activity` for ride recency;
    never combine their dates or disciplines.
-2. If the runtime advertises deterministic metric tools, call only the minimum relevant tools and
+2. Review `deterministic_recovery_trends` for recovery status, dated windows, medians, sample
+   sizes, provenance, and limitations. Combine those facts with training evidence. Never infer a
+   missing signal, diagnose a condition, or let a single recovery signal determine the conclusion.
+3. If the runtime advertises deterministic metric tools, call only the minimum relevant tools and
    use their returned values. Never calculate totals, trends, training stress, intensity, or other
    metrics in the model. Do not call or invent a tool that the runtime has not advertised.
-3. Build the analysis in three parts before recommending a workout:
+4. Build the analysis in three parts before recommending a workout:
    - **Observed:** exact facts from the supplied summary, activities, or tool results, retaining
      dates, units, sample scope, and source.
    - **Interpreted:** cautious explanations supported by those observations. Label associations as
      interpretations; do not present them as measured facts or causal conclusions.
    - **Unavailable:** evidence required by the question that is missing, null, outside the supplied
      period, or unsupported by a deterministic tool.
-4. Use the observed facts in `evidence`, put interpretations in `rationale`, and put unavailable or
+5. Use the observed facts in `evidence`, including at least one training fact and one recovery fact.
+   Use the exact source name `deterministic_recovery_trends` for recovery evidence, including when
+   the fact is an unavailable or insufficient-data status. Put interpretations in `rationale`, and put unavailable or
    conflicting evidence in `uncertainty` and `warnings`.
-5. Return exactly one recommendation matching the runtime-provided `WorkoutRecommendation` schema.
+6. Return exactly one recommendation matching the runtime-provided `WorkoutRecommendation` schema.
    Set `source_skill` to `analyze-training`, and make all step durations add up to
    `duration_minutes`.
 

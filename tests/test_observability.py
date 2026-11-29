@@ -9,7 +9,8 @@ from endurance_coach.config import ObservabilitySettings
 from endurance_coach.observability import configure_observability
 
 
-def test_observability_is_disabled_by_default(monkeypatch) -> None:
+def test_observability_is_disabled_by_default(monkeypatch, tmp_path) -> None:
+    monkeypatch.chdir(tmp_path)
     for name in (
         "ENDURANCE_COACH_LOGFIRE_ENABLED",
         "ENDURANCE_COACH_LOGFIRE_SEND_TO_LOGFIRE",

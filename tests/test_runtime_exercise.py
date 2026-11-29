@@ -2,12 +2,14 @@
 
 import copy
 import json
+from datetime import date, timedelta
 from pathlib import Path
 
 import pytest
 
-from endurance_coach.analysis import MissingTrainingDataError
+from endurance_coach.analysis import MissingTrainingDataError, calculate_recovery_trends
 from endurance_coach.config import OllamaSettings
+from endurance_coach.domain import WellnessObservation
 from endurance_coach.llm import (
     AgentClientError,
     AgentIterationLimitError,
@@ -73,7 +75,11 @@ def final_response(activity_type="cycling"):
             {
                 "observation": "Ten rides totalled 423.1 km in the training window.",
                 "source": "deterministic_training_summary",
-            }
+            },
+            {
+                "observation": "Recovery signals are unavailable in the supplied window.",
+                "source": "deterministic_recovery_trends",
+            },
         ],
         "uncertainty": {
             "level": "medium",
@@ -142,23 +148,26 @@ def test_runtime_executes_skill_tool_call_and_validates_final_output(activities)
         {
             "name": "analyze-training",
             "description": (
-                "Analyzes recent cycling and cross-training from supplied deterministic metrics "
-                "and dated activities. Use when a cyclist asks about training patterns, load, "
-                "consistency, progress, or what the evidence suggests."
+                "Analyzes recent cycling, cross-training, and measured recovery from supplied "
+                "deterministic evidence. Use when a cyclist asks about training patterns, load, "
+                "consistency, progress, recovery, or what the evidence suggests."
             ),
         },
         {
             "name": "plan-workout",
             "description": (
-                "Plans one safe cycling workout from recent training, including cross-training, "
-                "and current fatigue. Use when a cyclist asks what ride to do next or requests a "
-                "workout recommendation."
+                "Plans one safe cycling workout from recent training, cross-training, and "
+                "measured recovery trends. Use when a cyclist asks what ride to do next or "
+                "requests a workout recommendation."
             ),
         }
     ]
     assert context["metric_inputs"] == {"ftp_watts": 250}
     assert context["deterministic_training_summary"]["total_tss"] == 735.5
     assert context["deterministic_training_summary"]["activities_missing_power"] == 2
+    recovery = context["deterministic_recovery_trends"]
+    assert recovery["as_of_date"] == "2026-11-03"
+    assert {signal["status"] for signal in recovery["signals"]} == {"unavailable"}
     missing_power = context["recent_activities"][1]
     assert missing_power["average_power_w"] is None
     assert missing_power["normalized_power_w"] is None
@@ -182,6 +191,57 @@ def test_runtime_executes_skill_tool_call_and_validates_final_output(activities)
     assert tool.name == "load_skill"
     assert tool.input_schema["required"] == ["name"]
     assert tool.input_schema["additionalProperties"] is False
+
+
+def test_runtime_supplies_available_recovery_trends_with_training(activities):
+    as_of = date(2026, 11, 3)
+    observations = [
+        WellnessObservation(
+            date=as_of - timedelta(days=27 - offset),
+            source="coros",
+            hrv_ms=55 if offset < 21 else 45,
+        )
+        for offset in range(28)
+    ]
+    recovery = calculate_recovery_trends(observations, as_of_date=as_of)
+    client = ScriptedModelClient(tool_call(), final_response())
+
+    make_runtime(client).run(
+        "What should I ride tomorrow?",
+        activities,
+        recovery_trends=recovery,
+        current_date=as_of,
+    )
+
+    context = json.loads(client.requests[0].messages[1]["content"])
+    hrv = next(
+        signal
+        for signal in context["deterministic_recovery_trends"]["signals"]
+        if signal["signal"] == "hrv"
+    )
+    assert hrv["status"] == "available"
+    assert hrv["baseline_median"] == 55.0
+    assert hrv["recent_median"] == 45.0
+    assert hrv["sources"][0]["source"] == "coros"
+
+
+@pytest.mark.parametrize(
+    ("kept_evidence_index", "missing_domain"),
+    [(0, "recovery"), (1, "training")],
+)
+def test_runtime_rejects_recommendation_that_ignores_evidence_domain(
+    activities, kept_evidence_index, missing_domain
+):
+    response = final_response()
+    payload = json.loads(response["message"]["content"])
+    payload["evidence"] = [payload["evidence"][kept_evidence_index]]
+    response["message"]["content"] = json.dumps(payload)
+    client = ScriptedModelClient(tool_call(), response)
+
+    with pytest.raises(
+        AgentProtocolError, match=f"did not cite {missing_domain} evidence"
+    ):
+        make_runtime(client, max_steps=2).run("Plan tomorrow", activities)
 
 
 def test_runtime_distinguishes_latest_cross_training_from_latest_ride(activities):

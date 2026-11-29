@@ -51,11 +51,14 @@ construction lives in `llm/prompts.py`, while the CLI explicitly supplies `Ollam
 default remains local. Other providers can be added as adapters without changing coaching logic;
 using one for athlete data requires explicit approval.
 
-`ask` reads up to 50 recent activity summaries from the local database, computes cycling metrics in
-Python, loads the relevant planning or analysis skill on demand, and returns a validated workout
-recommendation as JSON. Cycling remains the long-term focus, while running and other cross-training
-are treated as training load and recovery context. The latest activity type must be acknowledged in
-both the recommendation objective and rationale. Use
+`ask` reads up to 50 recent activity summaries and the preceding 28 days of measured wellness data
+from the local database. It computes cycling metrics and seven-day recovery trends against a
+21-day baseline in Python, loads the relevant planning or analysis skill on demand, and returns a
+validated workout recommendation as JSON. Every accepted response cites both training and recovery
+evidence; missing, sparse, or stale recovery signals remain explicit and make the recommendation
+more cautious rather than being inferred. Cycling remains the long-term focus, while running and
+other cross-training are treated as training load and recovery context. The latest activity type
+must be acknowledged in both the recommendation objective and rationale. Use
 `--limit` to request a smaller history. Missing power, distance, elevation, intensity category, and
 perceived exertion remain unavailable rather than being inferred. The command sends data only to
 the configured local Ollama endpoint and never changes the database or a workout plan.

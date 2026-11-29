@@ -7,6 +7,7 @@ from typing import Any
 from pydantic import ValidationError
 
 from endurance_coach.analysis.metrics import TrainingSummary
+from endurance_coach.analysis.recovery import RecoveryTrendReport
 from endurance_coach.config import ModelSettings
 from endurance_coach.domain.models import TrainingActivity, is_cycling_activity_type
 from endurance_coach.llm.prompts import initial_messages
@@ -52,9 +53,10 @@ def build_initial_messages(
     summary: TrainingSummary,
     settings: ModelSettings,
     skill_loader: SkillLoader,
+    recovery_trends: RecoveryTrendReport,
     current_date: date | None = None,
 ) -> list[dict[str, Any]]:
-    """Build concise evidence context without loading skill instructions."""
+    """Build concise training and recovery context without skill instructions."""
     latest_activity_date = max(activity.started_at.date() for activity in activities)
     effective_date = current_date or latest_activity_date
     if effective_date < latest_activity_date:
@@ -93,6 +95,7 @@ def build_initial_messages(
         "athlete_request": request,
         "metric_inputs": {"ftp_watts": settings.ftp_watts},
         "deterministic_training_summary": summary.model_dump(mode="json"),
+        "deterministic_recovery_trends": recovery_trends.model_dump(mode="json"),
         "recent_activities": activity_context,
         "available_skills": skill_metadata,
     }

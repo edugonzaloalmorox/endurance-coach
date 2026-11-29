@@ -9,6 +9,7 @@ from typing import Any
 from pydantic import ValidationError
 
 from endurance_coach.analysis.metrics import summarize_training
+from endurance_coach.analysis.recovery import RecoveryTrendReport, calculate_recovery_trends
 from endurance_coach.config import ModelSettings
 from endurance_coach.domain.models import (
     ToolDefinition,
@@ -85,6 +86,30 @@ def _validate_latest_activity_consideration(
         )
 
 
+def _validate_combined_evidence(
+    recommendation: WorkoutRecommendation,
+    step: int,
+) -> None:
+    """Require the recommendation to cite both supplied evidence domains."""
+    sources = {item.source.strip().casefold() for item in recommendation.evidence}
+    training_sources = {
+        "deterministic_training_summary",
+        "recent_activities",
+        "latest_recorded_activity",
+        "latest_cycling_activity",
+    }
+    missing = []
+    if sources.isdisjoint(training_sources):
+        missing.append("training")
+    if "deterministic_recovery_trends" not in sources:
+        missing.append("recovery")
+    if missing:
+        raise AgentProtocolError(
+            "model recommendation did not cite "
+            f"{' and '.join(missing)} evidence at step {step}"
+        )
+
+
 def _recommendation_schema() -> dict[str, Any]:
     """Return a portable recommendation schema with local references expanded."""
     schema = WorkoutRecommendation.model_json_schema()
@@ -141,6 +166,7 @@ class AgentRuntime:
         request: str,
         activities: Sequence[TrainingActivity],
         *,
+        recovery_trends: RecoveryTrendReport | None = None,
         current_date: date | None = None,
     ) -> WorkoutRecommendation:
         """Return one validated recommendation using bounded local-model tool calls.
@@ -152,6 +178,8 @@ class AgentRuntime:
         Args:
             request: Athlete's non-empty workout question.
             activities: Recent, validated activities used as training evidence.
+            recovery_trends: Deterministic recovery comparisons. When omitted, the
+                runtime supplies explicit unavailable recovery signals.
             current_date: Date used to resolve relative requests. Defaults to the
                 latest supplied activity date for deterministic callers.
 
@@ -173,12 +201,23 @@ class AgentRuntime:
             if is_cycling_activity_type(activity.activity_type)
         ]
         summary = summarize_training(cycling_activities, self.settings.ftp_watts)
+        latest_activity_date = validated_activities[-1].started_at.date()
+        effective_date = current_date or latest_activity_date
+        if recovery_trends is None:
+            validated_recovery_trends = calculate_recovery_trends(
+                [], as_of_date=effective_date
+            )
+        else:
+            validated_recovery_trends = RecoveryTrendReport.model_validate(recovery_trends)
+            if validated_recovery_trends.as_of_date != effective_date:
+                raise ValueError("recovery trends must use the runtime current date")
         messages = build_initial_messages(
             normalized_request,
             validated_activities,
             summary,
             self.settings,
             self.skill_loader,
+            validated_recovery_trends,
             current_date,
         )
         tools = [tool_definition()]
@@ -235,6 +274,7 @@ class AgentRuntime:
                     validated_activities[-1],
                     step,
                 )
+                _validate_combined_evidence(recommendation, step)
             except AgentProtocolError as exc:
                 if step == self.settings.max_steps:
                     raise
@@ -246,7 +286,10 @@ class AgentRuntime:
                             "WorkoutRecommendation JSON schema. Correct it using only the "
                             "existing evidence and loaded skill. Both objective and rationale "
                             "must explicitly account for latest_recorded_activity, including "
-                            "its activity_type, then return JSON only. "
+                            "its activity_type. Evidence must cite both the deterministic "
+                            "training data and deterministic recovery trends, including an "
+                            "explicit unavailable recovery result when applicable. Then return "
+                            "JSON only. "
                             f"Validation details: {exc}"
                         ),
                     }

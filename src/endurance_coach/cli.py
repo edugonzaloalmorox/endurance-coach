@@ -231,11 +231,31 @@ def _run_command(args: argparse.Namespace) -> int:
                 storage_settings.database_path,
                 limit=min(args.limit, ollama_settings.max_context_activities),
             )
+            as_of = date.today()
+            recovery_recent_days = 7
+            recovery_baseline_days = 21
+            observations = load_wellness_observations(
+                storage_settings.database_path,
+                oldest=as_of
+                - timedelta(days=recovery_recent_days + recovery_baseline_days - 1),
+                newest=as_of,
+            )
+            recovery_trends = calculate_recovery_trends(
+                observations,
+                as_of_date=as_of,
+                recent_days=recovery_recent_days,
+                baseline_days=recovery_baseline_days,
+            )
             recommendation = AgentRuntime(
                 settings=ollama_settings,
                 skill_loader=SkillLoader(Path("coach_skills")),
                 client=OllamaChatClient(ollama_settings.host),
-            ).run(args.question, activities, current_date=date.today())
+            ).run(
+                args.question,
+                activities,
+                recovery_trends=recovery_trends,
+                current_date=as_of,
+            )
         except (
             AgentRuntimeError,
             MissingTrainingDataError,
